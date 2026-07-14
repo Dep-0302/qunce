@@ -155,9 +155,17 @@ if [[ "$SEAT" == "synth" ]]; then
     codex exec --skip-git-repo-check --ephemeral -c model="$QC_SYNTH_FALLBACK_MODEL" -c model_reasoning_effort=high "$INPUT" > "$TMP_OUT"
   else
     WS="$RUN_DIR/claude_ws"; mkdir -p "$WS"
-    if ! (cd "$WS" && claude -p --model "$QC_SYNTH_MODEL" "${INPUT}${THINK_HINT}") > "$TMP_OUT" 2>/dev/null; then
+    CLAUDE_LOG_DIR="$RUN_DIR/runtime/claude"
+    CLAUDE_LOG_FILE="$CLAUDE_LOG_DIR/synth-r${QC_ROUND}.log"
+    CLAUDE_LOG_REL="runtime/claude/synth-r${QC_ROUND}.log"
+    mkdir -p "$CLAUDE_LOG_DIR"
+    if ! (cd "$WS" && claude -p --model "$QC_SYNTH_MODEL" "${INPUT}${THINK_HINT}") > "$TMP_OUT" 2> "$CLAUDE_LOG_FILE"; then
       echo "[qc-call] Claude 调用失败，标记降级并切 GPT" >&2
-      python3 "$ROOT/bin/guard.py" claude-failed "$RUN"
+      python3 "$ROOT/bin/guard.py" claude-failed "$RUN" "$CLAUDE_LOG_FILE"
+      INPUT+="
+===== synth 降级通知（必须落进正文）=====
+本次 Claude synth 调用失败，改用 GPT（gpt-5.6-sol high）按同一契约收口。薄包正文必须写明「Claude 调用失败并降级」，原因见 ${CLAUDE_LOG_REL}；不得擅自判断额度、认证、网络或其他具体原因。
+"
       codex exec --skip-git-repo-check --ephemeral -c model="$QC_SYNTH_FALLBACK_MODEL" -c model_reasoning_effort=high "$INPUT" > "$TMP_OUT"
     fi
   fi
