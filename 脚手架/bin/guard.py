@@ -8,7 +8,7 @@ v0.2.2 框架风险接口保留给旧 run；v0.3 主流程改用白黑黄绿四�
   guard.py set-status <run_id> <rejected|parked>
   guard.py framework-unresolved <run_id> <framework_critique文件>
   guard.py mines-check
-  guard.py claude-failed <run_id>        # synth(Claude) 失败时调；标记降级+挂雷
+  guard.py claude-failed <run_id> [stderr_log]  # synth(Claude) 失败时调；标记降级+挂雷
 """
 import json, os, sys, time, glob, subprocess, fcntl
 
@@ -254,14 +254,71 @@ def set_status(run, val):
     print(f"[qc-guard] {run} → {val}")
 
 
-def claude_failed(run):
+def _classify_claude_stderr(content):
+    """只按真实 stderr 做轻量分类；未命中时不猜原因。"""
+    text = content.lower()
+    if "rate limit" in text or "quota" in text:
+        return "疑似额度/频率限制"
+    if "login" in text or "auth" in text:
+        return "疑似登录/认证问题"
+    if "timeout" in text or "timed out" in text:
+        return "疑似超时"
+    return "原因未分类"
+
+
+def _read_claude_failure_log(run, log_path):
+    """只读取当前 run 内的失败日志，返回相对路径和轻量分类。"""
+    run_dir = os.path.abspath(os.path.join(ROOT, "runs", run))
+    if not log_path:
+        return None, "原因未分类"
+    resolved = os.path.abspath(log_path)
+    try:
+        if os.path.commonpath([run_dir, resolved]) != run_dir or not os.path.isfile(resolved):
+            return None, "原因未分类"
+        with open(resolved, encoding="utf-8", errors="replace") as log_file:
+            content = log_file.read(32768)
+    except (OSError, ValueError):
+        return None, "原因未分类"
+    relative = os.path.relpath(resolved, run_dir).replace(os.sep, "/")
+    return relative, _classify_claude_stderr(content)
+
+
+def _refresh_active_mines(run):
+    """Claude 失败后原子刷新当前 run 的活跃雷快照。"""
+    target = os.path.join(ROOT, "runs", run, "active_mines.md")
+    temp = f"{target}.tmp.{os.getpid()}"
+    try:
+        result = subprocess.run(
+            [sys.executable, os.path.abspath(__file__), "mines-check"],
+            check=True, capture_output=True, text=True, timeout=5,
+        )
+        with open(temp, "w", encoding="utf-8") as active_file:
+            active_file.write(result.stdout)
+        os.replace(temp, target)
+    except Exception as exc:
+        if os.path.exists(temp):
+            os.unlink(temp)
+        print(f"[警告] active_mines.md 刷新失败：{exc}", file=sys.stderr)
+
+
+def claude_failed(run, log_path=None):
+    relative_log, classification = _read_claude_failure_log(run, log_path)
     st = load(run)
     st["claude_degraded"] = True
     st["mine_flags"]["needs_degraded_mine"] = True
+    st["claude_failure"] = {
+        "recorded_at": time.strftime("%Y-%m-%d %H:%M:%S"),
+        "classification": classification,
+    }
+    if relative_log:
+        st["claude_failure"]["log"] = relative_log
     save(run, st)
-    add_mine(run, "synth 降级：Claude 限额满，改用 gpt-5.6-sol high 收口",
-             "synth 产出经 GPT 而非 Claude", "下次 run 重试 Claude；或用户手动 reset claude_degraded")
-    print("[降级] Claude 标记不可用，synth 将走 GPT 通道（gpt-5.6-sol high）。已挂降级雷。")
+    evidence = f"；原因见 {relative_log}" if relative_log else "；未保存错误日志"
+    desc = f"synth 降级：Claude 调用失败，改用 gpt-5.6-sol high 收口（{classification}{evidence}）"
+    rollback = "查看失败日志；修复后在下次 run 重试 Claude，本次保留 GPT 兜底"
+    add_mine(run, desc, "Claude synth 调用返回非零状态", rollback)
+    _refresh_active_mines(run)
+    print(f"[降级] Claude 调用失败，synth 将走 GPT 通道（gpt-5.6-sol high）。{classification}{evidence}。")
 
 
 def _framework_risk_summary(content):
@@ -329,7 +386,7 @@ if __name__ == "__main__":
     elif cmd == "mines-check":
         mines_check()
     elif cmd == "claude-failed":
-        claude_failed(sys.argv[2])
+        claude_failed(sys.argv[2], sys.argv[3] if len(sys.argv) > 3 else None)
     elif cmd == "framework-unresolved":
         framework_unresolved(sys.argv[2], sys.argv[3])
     else:

@@ -32,7 +32,7 @@ cd 脚手架 && hermes
 | 绿帽 | Gemini | 替代路径、跳出伪二选一 | Gemini 3.1 Pro (High) |
 | 终审红帽 | Claude | 用户适配审计与薄包装配 | claude-opus-4-8 |
 
-Claude 不可用时，`call.sh` 自动切换 `gpt-5.6-sol high`，并挂 `synth 降级` 雷。
+Claude 调用失败时，`call.sh` 自动切换 `gpt-5.6-sol high`，并挂 `synth 降级` 雷。真实错误日志保存在当前 run 的 `runtime/claude/synth-r<轮次>.log`；薄包只通报“Claude 调用失败并降级”，不擅自判断原因。只有真实 stderr 命中 `rate limit` / `quota`、`login` / `auth`、`timeout` 时，active mine 才分别标为“疑似额度/频率限制”“疑似登录/认证问题”“疑似超时”，其他情况统一写“原因未分类”。
 
 ## 调用纪律
 
