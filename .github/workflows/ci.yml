@@ -1,0 +1,32 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Run regression tests
+        run: python3 -m unittest discover -s 脚手架/tests -v
+      - name: Check scripts and ledgers
+        run: |
+          bash -n 脚手架/bin/call.sh
+          bash -n 脚手架/bin/new_run.sh
+          python3 -m py_compile 脚手架/bin/*.py
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+
+          for path in Path("脚手架/ledgers").glob("*.json"):
+              json.loads(path.read_text(encoding="utf-8"))
+          PY
