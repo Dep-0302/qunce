@@ -21,7 +21,7 @@ Qunce は、3モデル・6つの役割で構成される思考・意思決定レ
 ## 当前版本
 
 - 运行层：v0.3
-- Skill 入口：`qunce` v1.2.1
+- Skill 入口：`qunce` v1.2.2
 - 支持入口：Hermes、WorkBuddy、Codex、Claude（宿主需能调用本机已登录的 `codex`、`agy`、`claude` CLI）
 
 ## 快速开始
@@ -44,4 +44,5 @@ python3 -m unittest discover -s "$QUNCE_ROOT/tests" -v
 - 总控只负责编排，不能模拟缺席的模型席位。
 - 不自动进入群力或执行阶段。
 - 正式运行会调用本机已登录的模型 CLI，并写入本仓库的 `脚手架/runs/`。
+- Claude synth 默认有 300 秒墙钟上限；失败证据只保留在本地 `runs/` 中，不进入版本库。
 - 不读取凭据、浏览器会话或无关敏感目录。

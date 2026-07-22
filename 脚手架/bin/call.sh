@@ -23,6 +23,7 @@ QC_ADV_GEMINI_MODEL="${QC_ADV_GEMINI_MODEL:-Gemini 3.1 Pro (High)}"
 QC_AGGREGATE_MODEL="${QC_AGGREGATE_MODEL:-gpt-5.6-terra}"
 QC_SYNTH_MODEL="${QC_SYNTH_MODEL:-claude-opus-4-8}"
 QC_SYNTH_FALLBACK_MODEL="${QC_SYNTH_FALLBACK_MODEL:-gpt-5.6-sol}"
+QC_CLAUDE_TIMEOUT_SECONDS="${QC_CLAUDE_TIMEOUT_SECONDS:-300}"
 QC_TEST_SYNTH_WITH_GPT="${QC_TEST_SYNTH_WITH_GPT:-0}"
 QC_ROUND="${QC_ROUND:-1}"
 QC_VIEW="${QC_VIEW:-}"
@@ -158,8 +159,61 @@ if [[ "$SEAT" == "synth" ]]; then
     CLAUDE_LOG_DIR="$RUN_DIR/runtime/claude"
     CLAUDE_LOG_FILE="$CLAUDE_LOG_DIR/synth-r${QC_ROUND}.log"
     CLAUDE_LOG_REL="runtime/claude/synth-r${QC_ROUND}.log"
+    CLAUDE_STDOUT_FILE="$CLAUDE_LOG_DIR/synth-r${QC_ROUND}.stdout.log"
+    CLAUDE_STDERR_FILE="$CLAUDE_LOG_DIR/synth-r${QC_ROUND}.stderr.log"
+    CLAUDE_DEBUG_FILE="$CLAUDE_LOG_DIR/synth-r${QC_ROUND}.debug.log"
     mkdir -p "$CLAUDE_LOG_DIR"
-    if ! (cd "$WS" && claude -p --model "$QC_SYNTH_MODEL" "${INPUT}${THINK_HINT}") > "$TMP_OUT" 2> "$CLAUDE_LOG_FILE"; then
+    chmod 700 "$CLAUDE_LOG_DIR"
+    case "$QC_CLAUDE_TIMEOUT_SECONDS" in
+      ''|*[!0-9]*) echo "[qc-call] QC_CLAUDE_TIMEOUT_SECONDS 必须为正整数" >&2; exit 1 ;;
+    esac
+    if [[ "$QC_CLAUDE_TIMEOUT_SECONDS" -lt 1 ]]; then
+      echo "[qc-call] QC_CLAUDE_TIMEOUT_SECONDS 必须大于 0" >&2
+      exit 1
+    fi
+    rm -f "$CLAUDE_LOG_FILE" "$CLAUDE_STDOUT_FILE" "$CLAUDE_STDERR_FILE" "$CLAUDE_DEBUG_FILE"
+    echo "[qc-call] Claude synth 开始（${QC_SYNTH_MODEL}；最长 ${QC_CLAUDE_TIMEOUT_SECONDS} 秒，失败自动切 GPT）" >&2
+    if python3 "$ROOT/bin/run_with_timeout.py" \
+      --timeout-seconds "$QC_CLAUDE_TIMEOUT_SECONDS" \
+      --stdout "$TMP_OUT" \
+      --stderr "$CLAUDE_STDERR_FILE" \
+      --cwd "$WS" \
+      -- claude -p --model "$QC_SYNTH_MODEL" --debug-file "$CLAUDE_DEBUG_FILE" "${INPUT}${THINK_HINT}"; then
+      rm -f "$CLAUDE_STDERR_FILE" "$CLAUDE_DEBUG_FILE"
+    else
+      CLAUDE_STATUS=$?
+      cp "$TMP_OUT" "$CLAUDE_STDOUT_FILE"
+      for RAW_LOG in "$CLAUDE_STDOUT_FILE" "$CLAUDE_STDERR_FILE" "$CLAUDE_DEBUG_FILE"; do
+        if [[ -f "$RAW_LOG" ]] && [[ $(wc -c < "$RAW_LOG") -gt 65536 ]]; then
+          RAW_TAIL="${RAW_LOG}.tail.$$"
+          {
+            echo "[truncated: only the final 65536 bytes are retained]"
+            tail -c 65536 "$RAW_LOG"
+          } > "$RAW_TAIL"
+          mv "$RAW_TAIL" "$RAW_LOG"
+        fi
+        [[ -f "$RAW_LOG" ]] && chmod 600 "$RAW_LOG"
+      done
+      {
+        echo "# Claude synth failure evidence"
+        echo "exit_status: $CLAUDE_STATUS"
+        echo "wall_clock_limit_seconds: $QC_CLAUDE_TIMEOUT_SECONDS"
+        for SECTION in stderr debug stdout-evidence-only; do
+          case "$SECTION" in
+            stderr) SECTION_FILE="$CLAUDE_STDERR_FILE" ;;
+            debug) SECTION_FILE="$CLAUDE_DEBUG_FILE" ;;
+            stdout-evidence-only) SECTION_FILE="$CLAUDE_STDOUT_FILE" ;;
+          esac
+          echo
+          echo "## $SECTION"
+          if [[ -s "$SECTION_FILE" ]]; then cat "$SECTION_FILE"; else echo "[empty]"; fi
+        done
+      } > "$CLAUDE_LOG_FILE"
+      chmod 600 "$CLAUDE_LOG_FILE"
+      if grep -q '^QC_WRAPPER_SIGNAL=' "$CLAUDE_STDERR_FILE"; then
+        echo "[qc-call] Claude synth 被外部取消；已清理进程组，不启动 GPT 兜底。证据: $CLAUDE_LOG_REL" >&2
+        exit "$CLAUDE_STATUS"
+      fi
       echo "[qc-call] Claude 调用失败，标记降级并切 GPT" >&2
       python3 "$ROOT/bin/guard.py" claude-failed "$RUN" "$CLAUDE_LOG_FILE"
       INPUT+="

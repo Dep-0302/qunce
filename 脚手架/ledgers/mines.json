@@ -1,5 +1,5 @@
 {
-  "seq": 4,
+  "seq": 2,
   "mines": [
     {
       "id": "M001",
@@ -19,28 +19,6 @@
       "trigger": "停车分支高频成为返工根因",
       "rollback": "改为高影响点允许一次预约制同步确认，协议改版",
       "created_at": "2026-07-12 00:00",
-      "status": "active",
-      "notified_count": 1,
-      "triggered_pending": false
-    },
-    {
-      "id": "M003",
-      "source_run": "20260713_001937",
-      "desc": "synth 降级：Claude 调用失败，改用 gpt-5.6-sol high 收口；历史 stderr 未保存，原因未分类",
-      "trigger": "synth 产出经 GPT 而非 Claude",
-      "rollback": "下次 run 重试 Claude；或用户手动 reset claude_degraded",
-      "created_at": "2026-07-13 00:43",
-      "status": "active",
-      "notified_count": 1,
-      "triggered_pending": false
-    },
-    {
-      "id": "M004",
-      "source_run": "20260713_013041",
-      "desc": "框架风险未收敛：[bet] 漏了<购买者/协助者的现有生态> → 理由：买给老人用的产品，遇到问题往往需要子女远程排障。如果子女用 iPhone，iOS 生态的 FaceTime、屏幕共享或“家人共享”会极大降低协助成本；如果子女用安卓则反之。只谈“老人的学习成本”忽略了“子女的协助环境”是缺失的。；[bet] 漏了<屏幕比例与重量手感> → 理由：老人看视频对屏幕比例（iPad 多为 4:3，看剧上下黑边大；安卓多为 16:10，更适合流媒体）和长时间握持的重量敏感。问题明确提了“看视频”，但未能将其作为独立的工效学对比项凸显。；[攻击] opener 原文「B2: 老人日常使用成本」包含“微信...上的学习成本” → 问题：与「B4: 微信体验与长期可用性」中探讨“微信登录、消息提醒、视频通话...”严重重叠。微信作为核心需求被割裂在两个分支中，调研时极易来回踩脚。 → 建议：合并 B2 的微信部分和 B4 的微信体验，重组为独立的“微信专项场景”分支。",
-      "trigger": "框架批判席判定不可用",
-      "rollback": "保留批判原文进入调研；用户回包后只重跑受影响分支",
-      "created_at": "2026-07-13 01:32",
       "status": "active",
       "notified_count": 1,
       "triggered_pending": false

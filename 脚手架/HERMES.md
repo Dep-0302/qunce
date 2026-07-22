@@ -64,7 +64,8 @@ bash bin/call.sh synth $RUN 3 runs/$RUN/synth_raw.md runs/$RUN/opening.md runs/$
 
 # 8. 出厂机检
 python3 bin/assemble.py $RUN runs/$RUN/synth_raw.md
-# FAIL 只允许按错误定向修 1 次；同一输入完成标记会自动复用，改上下文才会重跑。
+# 正文 900 字以内直接通过；901–1000 字警告但通过；超过 1000 字才要求定向压缩 1 次。
+# 其他 FAIL 同样只允许定向修 1 次；二次仍失败按既有 regression 放行出口处理。
 
 # 9. 交付
 # runs/$RUN/薄包.md 全文发用户；附件只给路径。

@@ -32,7 +32,13 @@ cd 脚手架 && hermes
 | 绿帽 | Gemini | 替代路径、跳出伪二选一 | Gemini 3.1 Pro (High) |
 | 终审红帽 | Claude | 用户适配审计与薄包装配 | claude-opus-4-8 |
 
-Claude 调用失败时，`call.sh` 自动切换 `gpt-5.6-sol high`，并挂 `synth 降级` 雷。真实错误日志保存在当前 run 的 `runtime/claude/synth-r<轮次>.log`；薄包只通报“Claude 调用失败并降级”，不擅自判断原因。只有真实 stderr 命中 `rate limit` / `quota`、`login` / `auth`、`timeout` 时，active mine 才分别标为“疑似额度/频率限制”“疑似登录/认证问题”“疑似超时”，其他情况统一写“原因未分类”。
+Claude synth 默认有 300 秒墙钟上限，可用 `QC_CLAUDE_TIMEOUT_SECONDS` 调整。调用开始时会显示最长等待时间；命中上限或返回非零状态后，`call.sh` 自动终止 Claude 进程组、切换 `gpt-5.6-sol high`，并挂 `synth 降级` 雷，不再无期限静默等待。
+
+失败证据保存在当前 run 的 `runtime/claude/`：`synth-r<轮次>.stdout.log`、`.stderr.log`、`.debug.log` 分别保留失败前的三路原始证据（每路最多保留末尾 64 KiB），`synth-r<轮次>.log` 是供 guard 和用户查看的聚合日志。成功调用会清理临时 debug/stderr，不生成失败聚合日志。上述 runtime 日志只属于本地 run，不得同步到 GitHub。
+
+薄包只通报“Claude 调用失败并降级”，不擅自猜原因。只有 stderr / debug 诊断证据明确命中 `HTTP 529 + overloaded` 时才标为“Claude 服务端过载（HTTP 529）”；stdout 仅供审计，不参与分类。命中群策墙钟哨兵时标为“Claude 调用超时（超过配置上限）”；命中 `rate limit` / `quota`、`login` / `auth`、一般 `timeout` 时，active mine 才分别标为“疑似额度/频率限制”“疑似登录/认证问题”“疑似超时”，其他情况统一写“原因未分类”。
+
+薄包正文采用柔性长度边界：900 字以内正常通过，901–1000 字提示后直接通过；超过 1000 字才要求定向压缩一次，二次仍超出则按既有 regression 出口保留交付。短而完整的结论不会为了接近 900 字被扩写。
 
 ## 调用纪律
 
