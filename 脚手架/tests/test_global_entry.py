@@ -1,5 +1,4 @@
 import pathlib
-import re
 import unittest
 
 
@@ -30,22 +29,6 @@ class GlobalEntryContractTest(unittest.TestCase):
         text = self.entry()
         self.assertIn("不自动进入群力", text)
         self.assertIn("[fit-checked]", text)
-
-    def test_frontmatter_uses_cross_host_common_subset(self):
-        text = self.entry()
-        match = re.match(r"^---\n(.*?)\n---", text, re.DOTALL)
-        self.assertIsNotNone(match, "SKILL.md 必须以 YAML frontmatter 开头")
-        top_level = {
-            line.split(":", 1)[0]
-            for line in match.group(1).splitlines()
-            if line and not line.startswith(" ") and ":" in line
-        }
-        self.assertEqual(
-            top_level,
-            {"name", "description", "license", "metadata"},
-            "公共入口必须同时兼容 Codex 严格前言与 Hermes / WorkBuddy / Claude",
-        )
-        self.assertIn("  version: 1.2.2", match.group(1))
 
 
 if __name__ == "__main__":

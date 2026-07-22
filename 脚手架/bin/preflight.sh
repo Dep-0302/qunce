@@ -21,14 +21,14 @@ for c in codex agy claude; do
 done
 
 echo "== 3. 脚手架完整性 =="
-for f in bin/call.sh bin/new_run.sh bin/guard.py bin/count.py bin/assemble.py bin/ledger.py bin/finalize.py bin/hat_plan.py bin/run_with_timeout.py \
+for f in bin/call.sh bin/new_run.sh bin/guard.py bin/count.py bin/assemble.py bin/ledger.py bin/finalize.py bin/hat_plan.py \
          prompts/gate.md prompts/opener.md prompts/hat_white.md prompts/hat_black.md prompts/hat_yellow.md prompts/hat_green.md prompts/synth.md prompts/aggregate.md \
          HERMES.md CLAUDE.md ledgers/mines.json ledgers/defaults.json; do
   if [[ -f "$ROOT/$f" ]]; then ok "$f"; else bad "缺 $f"; fi
 done
 if bash -n "$ROOT/bin/call.sh" 2>/dev/null;    then ok "call.sh 语法";    else bad "call.sh 语法错误"; fi
 if bash -n "$ROOT/bin/new_run.sh" 2>/dev/null; then ok "new_run.sh 语法"; else bad "new_run.sh 语法错误"; fi
-for f in guard count assemble ledger hat_plan run_with_timeout; do
+for f in guard count assemble ledger hat_plan; do
   if python3 -c "import ast;ast.parse(open('$ROOT/bin/$f.py').read())" 2>/dev/null; then ok "$f.py 语法"; else bad "$f.py 语法错误"; fi
 done
 for j in mines defaults; do

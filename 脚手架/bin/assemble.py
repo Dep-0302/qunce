@@ -9,9 +9,7 @@ v0.2 新增：
 import json, os, re, sys, time, glob
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-BODY_TARGET = int(os.environ.get("QC_BODY_TARGET_CHARS", 900))
-BODY_TOLERANCE = int(os.environ.get("QC_BODY_TOLERANCE_CHARS", 100))
-MAX_BODY = int(os.environ.get("QC_MAX_BODY_CHARS", BODY_TARGET + BODY_TOLERANCE))
+MAX_BODY = int(os.environ.get("QC_MAX_BODY_CHARS", 900))
 MAX_Q = int(os.environ.get("QC_MAX_QUESTIONS", 3))
 MAX_SUM = int(os.environ.get("QC_MAX_SUMMARY_SENT", 5))
 MAX_QS = int(os.environ.get("QC_MAX_Q_SENT", 6))
@@ -37,7 +35,6 @@ if not os.path.exists(raw_path):
 raw = open(raw_path, encoding="utf-8").read()
 st = json.load(open(sp, encoding="utf-8"))
 errs = []
-warnings = []
 
 # ── 拆分 ──
 marks = sorted((mm.start(), mm.group(1)) for mm in re.finditer(r"(?m)^#\s*(薄包|附件)", raw))
@@ -117,14 +114,7 @@ if body:
             errs.append(f"炸雷通报 {n} > 1 枚（§5.1 封顶 1 枚）")
     plain = re.sub(r"\s", "", body)
     if len(plain) > MAX_BODY:
-        errs.append(
-            f"正文 {len(plain)} > 柔性上限 {MAX_BODY} 字（目标 {BODY_TARGET}）；"
-            "定向压缩一次，仍超出时沿用既有二次放行出口"
-        )
-    elif len(plain) > BODY_TARGET:
-        warnings.append(
-            f"正文 {len(plain)} 字进入 {BODY_TARGET + 1}-{MAX_BODY} 字容差区；不阻塞交付"
-        )
+        errs.append(f"正文 {len(plain)} > {MAX_BODY} 字（§5.1）")
 
     # ── v0.2：三层异源雷 + 降级雷全量核验（mine_flags → 正文对应雷） ──
     mf = st.get("mine_flags", {})
@@ -165,9 +155,4 @@ st["status"] = "delivered"
 with open(sp, "w", encoding="utf-8") as f:
     json.dump(st, f, ensure_ascii=False, indent=2)
 plain = re.sub(r"\s", "", body)
-for warning in warnings:
-    print("WARN", warning)
-print(
-    f"PASS 正文 {len(plain)} 字（目标 {BODY_TARGET}，柔性上限 {MAX_BODY}）。"
-    f"交付物: runs/{run}/薄包.md + attachments/附件.md。"
-)
+print(f"PASS 正文 {len(plain)} 字（顶 {MAX_BODY}）。交付物: runs/{run}/薄包.md + attachments/附件.md。")

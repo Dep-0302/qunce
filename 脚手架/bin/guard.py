@@ -8,7 +8,7 @@ v0.2.2 框架风险接口保留给旧 run；v0.3 主流程改用白黑黄绿四�
   guard.py set-status <run_id> <rejected|parked>
   guard.py framework-unresolved <run_id> <framework_critique文件>
   guard.py mines-check
-  guard.py claude-failed <run_id> [failure_log] # synth(Claude) 失败时调；标记降级+挂雷
+  guard.py claude-failed <run_id> [stderr_log]  # synth(Claude) 失败时调；标记降级+挂雷
 """
 import json, os, sys, time, glob, subprocess, fcntl
 
@@ -254,17 +254,9 @@ def set_status(run, val):
     print(f"[qc-guard] {run} → {val}")
 
 
-def _classify_claude_failure_log(content):
-    """只按已保存的失败证据做轻量分类；未命中时不猜原因。"""
-    # Aggregate logs retain partial stdout for audit, but model prose is not a
-    # diagnostic channel and must never decide the failure classification.
-    diagnostic = content.split("\n## stdout-evidence-only\n", 1)[0]
-    text = diagnostic.lower()
-    overload_markers = ("overload", "overloaded_error", "server-side issue", "server side issue")
-    if "529" in text and any(marker in text for marker in overload_markers):
-        return "Claude 服务端过载（HTTP 529）"
-    if "qc_claude_timeout_seconds=" in text:
-        return "Claude 调用超时（超过配置上限）"
+def _classify_claude_stderr(content):
+    """只按真实 stderr 做轻量分类；未命中时不猜原因。"""
+    text = content.lower()
     if "rate limit" in text or "quota" in text:
         return "疑似额度/频率限制"
     if "login" in text or "auth" in text:
@@ -275,7 +267,7 @@ def _classify_claude_failure_log(content):
 
 
 def _read_claude_failure_log(run, log_path):
-    """只读取当前 run 内的聚合失败证据，返回相对路径和轻量分类。"""
+    """只读取当前 run 内的失败日志，返回相对路径和轻量分类。"""
     run_dir = os.path.abspath(os.path.join(ROOT, "runs", run))
     if not log_path:
         return None, "原因未分类"
@@ -283,12 +275,12 @@ def _read_claude_failure_log(run, log_path):
     try:
         if os.path.commonpath([run_dir, resolved]) != run_dir or not os.path.isfile(resolved):
             return None, "原因未分类"
-        with open(resolved, "rb") as log_file:
-            content = log_file.read(262144).decode("utf-8", errors="replace")
+        with open(resolved, encoding="utf-8", errors="replace") as log_file:
+            content = log_file.read(32768)
     except (OSError, ValueError):
         return None, "原因未分类"
     relative = os.path.relpath(resolved, run_dir).replace(os.sep, "/")
-    return relative, _classify_claude_failure_log(content)
+    return relative, _classify_claude_stderr(content)
 
 
 def _refresh_active_mines(run):
