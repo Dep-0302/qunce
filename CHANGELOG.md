@@ -1,5 +1,14 @@
 # Changelog
 
+## v1.2.2 — 2026-07-22
+
+- 为 Claude synth 增加默认 300 秒墙钟上限；超时后终止整个进程组，再沿用既有 GPT 兜底。
+- 分离并限制 stdout / stderr / debug 失败证据；只用诊断流分类 HTTP 529、超时、额度或认证问题。
+- 结论正文改为柔性边界：900 字以内正常通过，901–1000 字警告但不阻断，超过 1000 字才定向压缩一次。
+- 群策公共 Skill 前言改用 Codex、Hermes、WorkBuddy 与 Claude 的兼容交集。
+- 公开仓库的 defaults / mines 恢复为中性模板，不再包含历史用户任务与偏好。
+- 新增孙进程残留、stdout 伪造 529、柔性字数边界等回归测试。
+
 ## v1.2.1 — 2026-07-17
 
 - 保留 Claude synth 调用失败时的真实 stderr，按当前 run 写入 `runtime/claude/synth-r<round>.log`。
