@@ -2,7 +2,7 @@
 name: qunce
 description: Use when the user writes “用群策帮我…” or “…用群策处理”, or explicitly invokes qunce for a question that needs researched multi-perspective thinking before execution.
 category: autonomous-ai-agents
-version: 1.2.1
+version: 1.2.2
 author: Local AI Work System
 license: MIT
 user-invocable: true

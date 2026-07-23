@@ -9,11 +9,14 @@ v0.2 新增：
 import json, os, re, sys, time, glob
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-MAX_BODY = int(os.environ.get("QC_MAX_BODY_CHARS", 900))
+TARGET_BODY = int(os.environ.get("QC_TARGET_BODY_CHARS", 900))
+MAX_BODY = int(os.environ.get("QC_MAX_BODY_CHARS", 1000))
 MAX_Q = int(os.environ.get("QC_MAX_QUESTIONS", 3))
 MAX_SUM = int(os.environ.get("QC_MAX_SUMMARY_SENT", 5))
 MAX_QS = int(os.environ.get("QC_MAX_Q_SENT", 6))
 FORBIDDEN = ["见附件", "详见", "参见"]
+TOLERANCE_NOTICE = f"> 长度提示：正文位于 {TARGET_BODY}–{MAX_BODY} 字容差区，已直接通过。"
+OVERLONG_NOTICE = f"> 正文偏长：自动压缩一次后仍超过 {MAX_BODY} 字，已保留交付。"
 
 
 def sents(t):
@@ -23,6 +26,16 @@ def sents(t):
 def sec(body, name):
     m = re.search(rf"^##\s*{name}[^\n]*$(.*?)(?=^##\s|\Z)", body, re.M | re.S)
     return m.group(1) if m else None
+
+
+def add_notice(body, notice):
+    if notice in body:
+        return body
+    lines = body.splitlines()
+    if lines and lines[0].strip() == "# 薄包":
+        lines[1:1] = ["", notice]
+        return "\n".join(lines).rstrip() + "\n"
+    return body
 
 
 run, raw_path = sys.argv[1], sys.argv[2]
@@ -53,9 +66,6 @@ else:
         if need not in att:
             errs.append(f"附件缺「{need}」（§5.2/§6）")
 
-if body:
-    with open(os.path.join(rd, "薄包.md"), "w", encoding="utf-8") as f:
-        f.write(body)
 if att:
     os.makedirs(os.path.join(rd, "attachments"), exist_ok=True)
     with open(os.path.join(rd, "attachments", "附件.md"), "w", encoding="utf-8") as f:
@@ -113,8 +123,26 @@ if body:
         if n > 1:
             errs.append(f"炸雷通报 {n} > 1 枚（§5.1 封顶 1 枚）")
     plain = re.sub(r"\s", "", body)
-    if len(plain) > MAX_BODY:
-        errs.append(f"正文 {len(plain)} > {MAX_BODY} 字（§5.1）")
+    body_chars = len(plain)
+    st["body_chars"] = body_chars
+    if body_chars <= TARGET_BODY:
+        st["body_length_status"] = "normal"
+        st.pop("body_length_notice", None)
+    elif body_chars <= MAX_BODY:
+        st["body_length_status"] = "tolerance"
+        st["body_length_notice"] = "长度提示"
+        body = add_notice(body, TOLERANCE_NOTICE)
+    elif not st.get("body_compression_attempted"):
+        st["body_length_status"] = "compression_required"
+        st["body_compression_attempted"] = True
+        errs.append(
+            f"正文 {body_chars} > {MAX_BODY} 字：自动压缩一次，目标不超过 {TARGET_BODY} 字；"
+            "只压缩正文，不删结构、决策要素或必须通报的状态雷"
+        )
+    else:
+        st["body_length_status"] = "overlong_delivered"
+        st["body_length_notice"] = "正文偏长"
+        body = add_notice(body, OVERLONG_NOTICE)
 
     # ── v0.2：三层异源雷 + 降级雷全量核验（mine_flags → 正文对应雷） ──
     mf = st.get("mine_flags", {})
@@ -133,6 +161,10 @@ if body:
             errs.append(f"正文缺「{words[0]}」雷（state mine_flags 标记需要）")
 
 # ── 判定 ──
+if body:
+    with open(os.path.join(rd, "薄包.md"), "w", encoding="utf-8") as f:
+        f.write(body)
+
 if errs:
     st["assemble_fails"] = st.get("assemble_fails", 0) + 1
     with open(sp, "w", encoding="utf-8") as f:
@@ -155,4 +187,12 @@ st["status"] = "delivered"
 with open(sp, "w", encoding="utf-8") as f:
     json.dump(st, f, ensure_ascii=False, indent=2)
 plain = re.sub(r"\s", "", body)
-print(f"PASS 正文 {len(plain)} 字（顶 {MAX_BODY}）。交付物: runs/{run}/薄包.md + attachments/附件.md。")
+body_chars = st.get("body_chars", len(plain))
+status = st.get("body_length_status")
+if status == "tolerance":
+    print(f"WARN 正文 {body_chars} 字：超过 {TARGET_BODY} 字目标线、未超过 {MAX_BODY} 字容差上限，带提示通过。")
+elif status == "overlong_delivered":
+    print(f"WARN 正文 {body_chars} 字：自动压缩一次后仍超过 {MAX_BODY} 字，标记「正文偏长」后保留交付。")
+else:
+    print(f"PASS 正文 {body_chars} 字（目标不超过 {TARGET_BODY}）。")
+print(f"交付物: runs/{run}/薄包.md + attachments/附件.md。")
