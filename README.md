@@ -21,7 +21,7 @@ Qunce は、3モデル・6つの役割で構成される思考・意思決定レ
 ## 当前版本
 
 - 运行层：v0.3
-- Skill 入口：`qunce` v1.2.1
+- Skill 入口：`qunce` v1.2.2
 - 支持入口：Hermes、WorkBuddy、Codex、Claude（宿主需能调用本机已登录的 `codex`、`agy`、`claude` CLI）
 
 ## 快速开始
